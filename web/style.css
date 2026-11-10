@@ -26,6 +26,8 @@ a { color: var(--blue); }
 .brand { font-size: 18px; display: flex; align-items: center; gap: 8px; }
 .brand b { font-weight: 500; color: var(--muted); }
 .logo { background: var(--red); color: #fff; border-radius: 6px; padding: 0 7px; font-size: 13px; line-height: 22px; }
+.channel-pick { margin-left: auto; margin-right: 16px; background: transparent; color: inherit; border: 1px solid var(--line, #3a3a3a); border-radius: 8px; padding: 6px 10px; font: inherit; }
+.channel-pick option { color: #000; }
 .account { display: flex; align-items: center; gap: 12px; }
 .account img { width: 32px; height: 32px; border-radius: 50%; }
 

@@ -4,6 +4,15 @@ Run everything from the repo root with the venv Python: `.venv\Scripts\python -m
 (macOS/Linux: `.venv/bin/python -m app <command>`). Each command prints one JSON document on stdout;
 progress goes to stderr.
 
+## Channels
+
+One install serves several channels (profiles): `oddtoon`, `mappetite`. Each has its own Google
+sign-in (`credentials/token_<name>.json`), settings, upload state and videos folder
+(`data/channels/<name>/`). Pick one per command with `--channel <name>` before the command
+(`python -m app --channel mappetite status`), or set the default with `python -m app use <name>`.
+`python -m app channels` lists them. Uploads refuse to run if the signed-in channel id is not the
+profile's channel id, and `connect` throws away a sign-in to the wrong channel.
+
 ## Upload a video
 
 1. `python -m app status` and read `auth`:

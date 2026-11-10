@@ -83,6 +83,20 @@ function schedulePoll() {
 }
 
 // ---------- account ----------
+async function renderChannelPick() {
+  const sel = $("#channelPick");
+  const { current, channels } = await api("/api/channels");
+  sel.innerHTML = channels.map((c) => `<option value="${esc(c.name)}"${c.name === current ? " selected" : ""}>${esc(c.label)}${c.signed_in ? "" : " (not signed in)"}</option>`).join("");
+  sel.onchange = async () => {
+    try {
+      await api("/api/channels/active", { method: "POST", json: { name: sel.value } });
+      location.reload();
+    } catch (e) {
+      toast(e.message || String(e), 6000);
+      sel.value = current;
+    }
+  };
+}
 function renderAccount() {
   const { auth, channel } = S.status;
   const acc = $("#account");
@@ -94,7 +108,7 @@ function renderAccount() {
     const label = { connecting: "Waiting for Google sign-in…", no_client_secret: "client_secret.json missing" }[auth.state];
     const link = auth.url ? ` <a href="${esc(auth.url)}" target="_blank" rel="noopener">Open sign-in page</a>` : "";
     acc.innerHTML = label ? `<span class="muted">${label}</span>${link}` : `<button class="primary blue" id="connectTop">Connect YouTube</button>`;
-    card.innerHTML = `<div class="name">Not connected</div><div class="sub">Sign in with the channel's Google account</div>`;
+    card.innerHTML = `<div class="name">Not connected</div><div class="sub">Sign in and pick the ${esc(S.status.profile_label || "")} channel</div>`;
     $("#connectTop")?.addEventListener("click", connect);
   }
 }
@@ -565,6 +579,7 @@ function renderSettings() {
   try {
     S.settings = await api("/api/settings");
     await refresh();
+    await renderChannelPick();
   } catch (e) {
     document.body.innerHTML = `<p style="padding:40px">Can't reach the uploader server: ${esc(e.message)}</p>`;
     return;

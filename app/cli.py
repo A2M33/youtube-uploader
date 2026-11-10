@@ -212,7 +212,7 @@ def _video_info(v: dict) -> dict:
 
 def cmd_status(a):
     s = lib.get_settings()
-    info = {"videos_dir": str(lib.VIDEOS_DIR), "channel_tz": s["channel_tz"],
+    info = {"profile": lib.CHANNEL, "videos_dir": str(lib.VIDEOS_DIR), "channel_tz": s["channel_tz"],
             "slot_times": s["slot_times"]}
     try:
         yt = _yt()
@@ -227,6 +227,20 @@ def cmd_status(a):
         except Exception as e:
             info["error"] = yt._err_text(e)
     return info
+
+
+def cmd_channels(a):
+    reg = lib.channels()
+    return {"active": reg.get("active"), "current": lib.CHANNEL,
+            "channels": [{"name": n, **c, "signed_in": lib.token_file(n).exists()} for n, c in reg["channels"].items()]}
+
+
+def cmd_use(a):
+    try:
+        lib.use_channel(a.name, remember=True)
+    except ValueError as e:
+        raise CliError(str(e))
+    return {"ok": True, "active": a.name, "videos_dir": str(lib.VIDEOS_DIR)}
 
 
 def cmd_connect(a):
@@ -360,10 +374,15 @@ def _meta_flags(p, schedule=True):
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="python -m app", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--channel", help="channel profile for this command (default: the active one, see 'channels')")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("serve", help="start the web UI (default with no command)")
     sub.add_parser("status", help="sign-in state, channel, quota, videos folder").set_defaults(fn=cmd_status)
+    sub.add_parser("channels", help="channel profiles, which one is active, which are signed in").set_defaults(fn=cmd_channels)
+    p = sub.add_parser("use", help="make a channel profile the default")
+    p.add_argument("name")
+    p.set_defaults(fn=cmd_use)
     sub.add_parser("connect", help="Google sign-in (needs a human in the browser)").set_defaults(fn=cmd_connect)
 
     p = sub.add_parser("list", help="videos in the library that are not uploaded yet")
@@ -408,6 +427,11 @@ def main(argv: list[str]) -> int:
         pass
     a = build_parser().parse_args(argv)
     try:
+        if a.channel:
+            try:
+                lib.use_channel(a.channel)
+            except ValueError as e:
+                raise CliError(str(e))
         out(a.fn(a))
         return EXIT_OK
     except CliError as e:

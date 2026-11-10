@@ -7,14 +7,14 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE / "data"
-STATE_FILE = DATA_DIR / "state.json"
-SETTINGS_FILE = DATA_DIR / "settings.json"
+CRED_DIR = BASE / "credentials"
+CHANNELS_FILE = DATA_DIR / "channels.json"
 
 VIDEO_EXTS = {".mp4", ".mov", ".webm", ".mkv"}
 THUMB_EXTS = (".jpg", ".jpeg", ".png")
 
 DEFAULT_SETTINGS = {
-    "videos_dir": "",  # empty = videos/ next to the app
+    "videos_dir": "",  # empty = videos/<channel>/ next to the app
     "channel_tz": "America/New_York",
     "slot_times": ["15:00"],
     "category_id": "1",  # Film & Animation
@@ -24,22 +24,95 @@ DEFAULT_SETTINGS = {
     "notify_subscribers": True,
 }
 
+# Channels known out of the box. Each channel has its own sign-in token (credentials/token_<name>.json),
+# settings, upload state and videos folder (data/channels/<name>/). channel_id, once known, is checked
+# before every upload so a video never lands on the wrong channel.
+BUILTIN_CHANNELS = {
+    "oddtoon": {"label": "Oddtoon", "channel_id": None},
+    "mappetite": {"label": "Mappetite", "channel_id": "UCG2I74JIFNPyqN44x7WRM0w",
+                  "settings": {"videos_dir": "../../geo/Video&Caption", "category_id": "27",
+                               "default_tags": ["geography", "maps"],
+                               "description_template": "{hook}\n\n{summary}\n\n#shorts #geography #maps"}},
+}
+
 _lock = threading.RLock()
+
+CHANNEL = ""
+SETTINGS_FILE = DATA_DIR / "settings.json"
+STATE_FILE = DATA_DIR / "state.json"
+VIDEOS_DIR = BASE / "videos"
+_listeners = []  # called with the channel name after use_channel() (youtube.py clears its caches)
+
+
+def _migrate() -> None:
+    """One-time move from the single-channel layout (data/settings.json, data/state.json,
+    credentials/token.json = Oddtoon) to per-channel files, and registration of new built-in channels."""
+    reg = _read_json(CHANNELS_FILE, None)
+    if reg is None:
+        odd = DATA_DIR / "channels" / "oddtoon"
+        odd.mkdir(parents=True, exist_ok=True)
+        for f in ("settings.json", "state.json"):
+            if (DATA_DIR / f).exists() and not (odd / f).exists():
+                (DATA_DIR / f).replace(odd / f)
+        if (CRED_DIR / "token.json").exists() and not (CRED_DIR / "token_oddtoon.json").exists():
+            (CRED_DIR / "token.json").replace(CRED_DIR / "token_oddtoon.json")
+        reg = {"active": "oddtoon", "channels": {}}
+    changed = False
+    for name, c in BUILTIN_CHANNELS.items():
+        if name in reg["channels"]:
+            continue
+        reg["channels"][name] = {"label": c["label"], "channel_id": c["channel_id"]}
+        changed = True
+        sf = DATA_DIR / "channels" / name / "settings.json"
+        if c.get("settings") and not sf.exists():
+            _write_json(sf, c["settings"])
+    if changed or not CHANNELS_FILE.exists():
+        _write_json(CHANNELS_FILE, reg)
+
+
+def channels() -> dict:
+    with _lock:
+        return _read_json(CHANNELS_FILE, {"active": "oddtoon", "channels": {}})
+
+
+def channel_info(name: str | None = None) -> dict:
+    return channels()["channels"].get(name or CHANNEL, {})
+
+
+def set_channel_id(name: str, channel_id: str) -> None:
+    with _lock:
+        reg = channels()
+        reg["channels"].setdefault(name, {"label": name})["channel_id"] = channel_id
+        _write_json(CHANNELS_FILE, reg)
+
+
+def token_file(name: str | None = None) -> Path:
+    return CRED_DIR / f"token_{name or CHANNEL}.json"
 
 
 def _resolve_videos_dir() -> Path:
-    """YT_UPLOADER_VIDEOS env var, then settings.videos_dir, then ./videos."""
-    raw = os.environ.get("YT_UPLOADER_VIDEOS")
-    if not raw:
-        try:
-            raw = json.loads(SETTINGS_FILE.read_text(encoding="utf-8")).get("videos_dir")
-        except (FileNotFoundError, json.JSONDecodeError):
-            raw = None
-    p = Path(raw).expanduser() if raw else BASE / "videos"
+    """YT_UPLOADER_VIDEOS env var, then the channel's settings.videos_dir, then ./videos/<channel>."""
+    raw = os.environ.get("YT_UPLOADER_VIDEOS") or _read_json(SETTINGS_FILE, {}).get("videos_dir")
+    p = Path(raw).expanduser() if raw else BASE / "videos" / CHANNEL
     return p if p.is_absolute() else (BASE / p).resolve()
 
 
-VIDEOS_DIR = _resolve_videos_dir()
+def use_channel(name: str, remember: bool = False) -> None:
+    """Point settings, state, videos folder and sign-in token at one channel."""
+    global CHANNEL, SETTINGS_FILE, STATE_FILE, VIDEOS_DIR
+    with _lock:
+        reg = channels()
+        if name not in reg["channels"]:
+            raise ValueError(f"unknown channel {name!r}; known: {', '.join(reg['channels'])}")
+        CHANNEL = name
+        d = DATA_DIR / "channels" / name
+        SETTINGS_FILE, STATE_FILE = d / "settings.json", d / "state.json"
+        VIDEOS_DIR = _resolve_videos_dir()
+        if remember and reg.get("active") != name:
+            reg["active"] = name
+            _write_json(CHANNELS_FILE, reg)
+    for fn in _listeners:
+        fn(name)
 
 
 def now_utc() -> datetime:
@@ -205,3 +278,7 @@ def list_videos() -> list[dict]:
             "state": st,
         })
     return out
+
+
+_migrate()
+use_channel(os.environ.get("YT_UPLOADER_CHANNEL") or channels().get("active") or "oddtoon")

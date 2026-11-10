@@ -14,9 +14,8 @@ from .policy import check, has_errors
 # stuck at 0 % with no socket open). httplib2 has no timeout of its own.
 socket.setdefaulttimeout(90)
 
-CRED_DIR = lib.BASE / "credentials"
-CLIENT_SECRET = CRED_DIR / "client_secret.json"
-TOKEN_FILE = CRED_DIR / "token.json"
+CRED_DIR = lib.CRED_DIR
+CLIENT_SECRET = CRED_DIR / "client_secret.json"  # one OAuth client (one quota) for every channel
 QUOTA_FILE = lib.DATA_DIR / "quota.json"
 
 SCOPES = [
@@ -56,9 +55,10 @@ def _spend(kind: str, n: int = 1) -> None:
 def _load_creds():
     import google.oauth2.credentials
     from google.auth.transport.requests import Request
-    if not TOKEN_FILE.exists():
+    tf = lib.token_file()
+    if not tf.exists():
         return None
-    creds = google.oauth2.credentials.Credentials.from_authorized_user_file(str(TOKEN_FILE), SCOPES)
+    creds = google.oauth2.credentials.Credentials.from_authorized_user_file(str(tf), SCOPES)
     if not set(SCOPES) <= set(creds.scopes or []):
         return None  # token from an older scope set (e.g. the legacy upload-only script)
     if not creds.valid:
@@ -67,7 +67,7 @@ def _load_creds():
                 creds.refresh(Request())
             except Exception:
                 return None  # Testing-mode refresh tokens die after 7 days
-            TOKEN_FILE.write_text(creds.to_json(), encoding="utf-8")
+            tf.write_text(creds.to_json(), encoding="utf-8")
         else:
             return None
     return creds
@@ -116,9 +116,24 @@ def sign_in(on_url=None) -> None:
     creds = flow.run_local_server(port=0, open_browser=True, browser=_browser(),
                                   timeout_seconds=300, prompt="consent", access_type="offline")
     CRED_DIR.mkdir(parents=True, exist_ok=True)
-    TOKEN_FILE.write_text(creds.to_json(), encoding="utf-8")
+    tf = lib.token_file()
+    tf.write_text(creds.to_json(), encoding="utf-8")
     _client_cache.clear()
     _channel_cache.clear()
+    # The consent screen lets the human pick any channel of the account: keep the token only if it is
+    # the channel this profile is for (or remember the id the first time).
+    ch = channel()
+    want = lib.channel_info().get("channel_id")
+    label = lib.channel_info().get("label", lib.CHANNEL)
+    if not ch or (want and ch["id"] != want):
+        tf.unlink(missing_ok=True)
+        _channel_cache.clear()
+        _client_cache.clear()
+        got = ch["title"] if ch else "an account with no channel"
+        raise RuntimeError(f"Signed in to {got}, but this profile is for {label}. "
+                           "Sign in again and pick that channel.")
+    if not want:
+        lib.set_channel_id(lib.CHANNEL, ch["id"])
 
 
 def connect() -> None:
@@ -152,7 +167,7 @@ def _browser() -> str | None:
 
 
 def disconnect() -> None:
-    TOKEN_FILE.unlink(missing_ok=True)
+    lib.token_file().unlink(missing_ok=True)
     _client_cache.clear()
     _channel_cache.clear()
 
@@ -160,6 +175,14 @@ def disconnect() -> None:
 # ---------- channel ----------
 
 _channel_cache = {}
+
+
+def _on_switch(name: str) -> None:
+    _client_cache.clear()
+    _channel_cache.clear()
+
+
+lib._listeners.append(_on_switch)
 
 
 def channel() -> dict | None:
@@ -326,6 +349,11 @@ def upload_video(name: str, on_progress=None) -> dict:
         raise QuotaExhausted("Daily API quota is used up; it resets at midnight Pacific time.")
 
     yt, _ = services()
+    want = lib.channel_info().get("channel_id")
+    ch = channel()
+    if want and (not ch or ch["id"] != want):
+        raise RuntimeError(f"Signed-in channel is {(ch or {}).get('title')!r}, not "
+                           f"{lib.channel_info().get('label', lib.CHANNEL)}. Reconnect this profile.")
     status = {
         "selfDeclaredMadeForKids": bool(meta["made_for_kids"]),
         "containsSyntheticMedia": bool(meta["synthetic_media"]),

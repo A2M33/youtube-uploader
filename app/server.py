@@ -57,8 +57,36 @@ def status():
             ch = yt.channel()
         except Exception as e:
             auth["error"] = yt._err_text(e)
-    return {"auth": auth, "channel": ch, "quota_used": yt.quota_used(), "quota_limit": yt.DAILY_QUOTA,
+    return {"profile": lib.CHANNEL, "profile_label": lib.channel_info().get("label", lib.CHANNEL),
+            "auth": auth, "channel": ch, "quota_used": yt.quota_used(), "quota_limit": yt.DAILY_QUOTA,
             "paused": uploader.paused, "current": uploader.current, "videos_dir": str(lib.VIDEOS_DIR)}
+
+
+@app.get("/api/channels")
+def list_channels():
+    reg = lib.channels()
+    return {"current": lib.CHANNEL, "channels": [{"name": n, "label": c.get("label", n),
+            "signed_in": lib.token_file(n).exists()} for n, c in reg["channels"].items()]}
+
+
+class ChannelPick(BaseModel):
+    name: str
+
+
+@app.post("/api/channels/active")
+def pick_channel(body: ChannelPick):
+    # the worker uploads with whatever channel is active: never switch under a running or queued upload
+    busy = uploader.current or any(st.get("status") in ("queued", "uploading") for st in lib.get_state().values())
+    if busy:
+        raise HTTPException(409, "An upload is queued or running on this channel; wait for it to finish.")
+    if yt.auth_status()["state"] == "connecting":
+        raise HTTPException(409, "Finish the Google sign-in first.")
+    try:
+        lib.use_channel(body.name, remember=True)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    uploader.requeue_pending()
+    return {"ok": True, "current": lib.CHANNEL}
 
 
 @app.post("/api/auth/connect")

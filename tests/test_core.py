@@ -70,3 +70,27 @@ def test_legacy_txt_drops_keyword_list(tmp_path):
     assert m["title"] == "Hi" and m["tags"] == ["a", "b"]
     assert m["publish_at"] == "2026-07-21T20:00:00Z"
     assert "RELATED" not in m["description"] and m["description"] == "Hello there."
+
+
+def test_use_channel_switches_files(tmp_path, monkeypatch):
+    from app import library as lib
+    monkeypatch.setattr(lib, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(lib, "CHANNELS_FILE", tmp_path / "channels.json")
+    monkeypatch.delenv("YT_UPLOADER_VIDEOS", raising=False)
+    lib._write_json(tmp_path / "channels.json", {"active": "a", "channels": {"a": {"label": "A"}, "b": {"label": "B"}}})
+    lib._write_json(tmp_path / "channels" / "b" / "settings.json", {"videos_dir": str(tmp_path / "vb")})
+    prev = lib.CHANNEL
+    try:
+        lib.use_channel("b", remember=True)
+        assert lib.STATE_FILE == tmp_path / "channels" / "b" / "state.json"
+        assert lib.VIDEOS_DIR == tmp_path / "vb"
+        assert lib.token_file().name == "token_b.json"
+        assert lib.channels()["active"] == "b"
+        try:
+            lib.use_channel("nope")
+            assert False
+        except ValueError:
+            pass
+    finally:
+        monkeypatch.undo()
+        lib.use_channel(prev)
