@@ -87,7 +87,7 @@ Warnings cover too many tags or hashtags, repeated keywords, all-caps or `!!!` t
 
 ## Limits to know
 
-- YouTube gives you 10,000 quota units a day and one upload costs about 1,600, so you get about six uploads a day. The count resets at midnight Pacific.
+- YouTube gives you 10,000 quota units a day. An upload now counts 1 unit, and Google caps uploads at 100 a day per Cloud project ("Video Uploads per day" in Cloud Console). The count resets at midnight Pacific.
 - Google locks videos from a Cloud project that hasn't passed the API audit to Private. The app warns you when that happens. You can apply at https://support.google.com/youtube/contact/yt_api_form.
 - While the OAuth app is in Testing mode, the sign-in expires after 7 days.
 - Custom thumbnails need a phone-verified channel.
