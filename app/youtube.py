@@ -24,7 +24,10 @@ SCOPES = [
     "https://www.googleapis.com/auth/yt-analytics.readonly",
 ]
 DAILY_QUOTA = 10_000
-COST = {"insert": 1600, "thumbnail": 50, "read": 1}
+# Measured 2026-11-12 in Cloud Console (project oddtoon-uploader): videos.insert now counts 1 unit
+# against "Queries per day" and is capped separately by "Video Uploads per day" = 100.
+DAILY_UPLOADS = 100
+COST = {"insert": 1, "thumbnail": 50, "read": 1}
 RETRIABLE_STATUS = {500, 502, 503, 504}
 PACIFIC = ZoneInfo("America/Los_Angeles")  # YouTube quota resets at midnight Pacific
 
@@ -42,12 +45,18 @@ def quota_used() -> int:
     return lib._read_json(QUOTA_FILE, {}).get(_quota_day(), 0)
 
 
+def uploads_today() -> int:
+    return lib._read_json(QUOTA_FILE, {}).get(_quota_day() + ":uploads", 0)
+
+
 def _spend(kind: str, n: int = 1) -> None:
     with lib._lock:
         data = lib._read_json(QUOTA_FILE, {})
         day = _quota_day()
-        data = {day: data.get(day, 0) + COST[kind] * n}
-        lib._write_json(QUOTA_FILE, data)
+        new = {day: data.get(day, 0) + COST[kind] * n, day + ":uploads": data.get(day + ":uploads", 0)}
+        if kind == "insert":
+            new[day + ":uploads"] += n
+        lib._write_json(QUOTA_FILE, new)
 
 
 # ---------- auth ----------
@@ -345,7 +354,7 @@ def upload_video(name: str, on_progress=None) -> dict:
     if has_errors(problems):
         raise RuntimeError("Fix the errors first: " + "; ".join(
             p["msg"] for p in problems if p["level"] == "error"))
-    if quota_used() + COST["insert"] > DAILY_QUOTA:
+    if quota_used() + COST["insert"] > DAILY_QUOTA or uploads_today() >= DAILY_UPLOADS:
         raise QuotaExhausted("Daily API quota is used up; it resets at midnight Pacific time.")
 
     yt, _ = services()

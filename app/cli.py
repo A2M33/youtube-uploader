@@ -220,7 +220,7 @@ def cmd_status(a):
         return {**info, "auth": "libraries_missing", "error": str(e)}
     auth = yt.auth_status()
     info.update(auth=auth["state"], quota_used=yt.quota_used(), quota_limit=yt.DAILY_QUOTA,
-                uploads_left_today=(yt.DAILY_QUOTA - yt.quota_used()) // yt.COST["insert"])
+                uploads_left_today=min(yt.DAILY_UPLOADS - yt.uploads_today(), (yt.DAILY_QUOTA - yt.quota_used()) // yt.COST["insert"]))
     if auth["state"] == "connected":
         try:
             info["channel"] = yt.channel()
