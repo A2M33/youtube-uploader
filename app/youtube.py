@@ -22,6 +22,8 @@ SCOPES = [
     "https://www.googleapis.com/auth/youtube.upload",
     "https://www.googleapis.com/auth/youtube.readonly",
     "https://www.googleapis.com/auth/yt-analytics.readonly",
+    # NOT youtube.force-ssl: Google blocks it for this unverified app ("This app is blocked", 2026-11-29).
+    # Foundry reads public comments with an API key instead; replies go through YouTube Studio.
 ]
 DAILY_QUOTA = 10_000
 # Measured 2026-11-12 in Cloud Console (project oddtoon-uploader): videos.insert now counts 1 unit
@@ -100,8 +102,14 @@ def services():
     return _client_cache["yt"], _client_cache["ya"]
 
 
+def client_secret() :
+    """The profile's own OAuth client if it has one, else the shared one."""
+    own = CRED_DIR / f"client_secret_{lib.CHANNEL}.json"
+    return own if lib.CHANNEL and own.exists() else CLIENT_SECRET
+
+
 def auth_status() -> dict:
-    if not CLIENT_SECRET.exists():
+    if not client_secret().exists():
         return {"state": "no_client_secret", "error": None}
     if _auth["state"] == "connecting":
         return dict(_auth)
@@ -121,7 +129,7 @@ def sign_in(on_url=None) -> None:
                 on_url(url)
             return url, state
 
-    flow = Flow.from_client_secrets_file(str(CLIENT_SECRET), SCOPES)
+    flow = Flow.from_client_secrets_file(str(client_secret()), SCOPES)
     creds = flow.run_local_server(port=0, open_browser=True, browser=_browser(),
                                   timeout_seconds=300, prompt="consent", access_type="offline")
     CRED_DIR.mkdir(parents=True, exist_ok=True)

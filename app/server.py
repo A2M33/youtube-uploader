@@ -91,7 +91,7 @@ def pick_channel(body: ChannelPick):
 
 @app.post("/api/auth/connect")
 def auth_connect():
-    if not yt.CLIENT_SECRET.exists():
+    if not yt.client_secret().exists():
         raise HTTPException(400, "credentials/client_secret.json is missing")
     yt.connect()
     return {"ok": True}

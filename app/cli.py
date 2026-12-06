@@ -67,7 +67,7 @@ def _yt():
 def _require_connected(yt) -> None:
     st = yt.auth_status()["state"]
     if st == "no_client_secret":
-        raise CliError(f"Missing {yt.CLIENT_SECRET}. A human must add a Google OAuth client "
+        raise CliError(f"Missing {yt.client_secret()}. A human must add a Google OAuth client "
                        "(Desktop type) there first.", EXIT_SETUP)
     if st != "connected":
         raise CliError("Not signed in to YouTube. Run: python -m app connect "

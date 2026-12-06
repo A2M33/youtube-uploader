@@ -33,6 +33,23 @@ BUILTIN_CHANNELS = {
                   "settings": {"videos_dir": "../../geo/Video&Caption", "category_id": "27",
                                "default_tags": ["geography", "maps"],
                                "description_template": "{hook}\n\n{summary}\n\n#shorts #geography #maps"}},
+    "backchannel": {"label": "Backchannel", "channel_id": "UCn9h51yqF1C4-5eKFS8qDLA",
+                    "settings": {"videos_dir": "../../News/videos", "category_id": "27",
+                                 "default_tags": ["documentary", "history"],
+                                 "description_template": "{summary}"}},
+    "a2m3z": {"label": "A2M3Z", "channel_id": None,
+              "settings": {"videos_dir": "../../noob-shorts/uploads", "category_id": "23",
+                           "default_tags": ["roblox", "noob", "funny"],
+                           "description_template": "{summary}\n\n#shorts"}},
+    "a2m3q": {"label": "A2M3Q", "channel_id": "UCVO8JtlXKnLXyTe9kaTcKrQ",
+              "settings": {"videos_dir": "../../roblox-shorts/uploads", "category_id": "23",
+                           "default_tags": ["roblox", "roblox story", "pov", "funny"],
+                           "description_template": "{summary}\n\n#shorts #roblox #pov"}},
+    # Minecraft long-form films (Video/A2M33); a separate Google login from the Backchannel brand account.
+    "a2m33": {"label": "A2M33", "channel_id": None,
+              "settings": {"videos_dir": "../../A2M33/jobs/003-the-last-bridge/6-ship", "category_id": "20",
+                           "default_tags": ["minecraft", "minecraft animation", "battle"],
+                           "description_template": "{summary}"}},
 }
 
 _lock = threading.RLock()
